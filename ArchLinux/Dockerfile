@@ -13,6 +13,7 @@ RUN pacman-key --init && pacman --noconfirm -Syu archlinux-keyring && \
               lsb-release \
               boost \
               boost-libs \
+              desktop-file-utils \
               eigen \
               glew glu mesa \
               gmp mpfr mpfi ntl \
