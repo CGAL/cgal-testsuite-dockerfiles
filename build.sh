@@ -191,7 +191,9 @@ build_image() {
   echo "  From: $dir/Dockerfile (target: $target)"
   echo "  Tag:  $image"
   echo ""
-
+  if [ -n "$GITHUB_ACTIONS" ]; then
+    echo "::group::Building ${target} image: ${variant}"
+  fi
   # Derived images (FROM another testsuite image) pass base_image as a build arg
   if ! grep -q 'AS cgal-base' "$dir/Dockerfile"; then
     # Not expected to reach here since we've updated all derived images
@@ -234,6 +236,9 @@ build_image() {
     fi
     echo -e "${GREEN}✓ Pushed: $image${NC}"
   fi
+  if [ -n "$GITHUB_ACTIONS" ]; then
+    echo "::endgroup::"
+  fi
 }
 
 # Build the requested images of one variant and update the counters
@@ -244,7 +249,7 @@ build_variant() {
     echo ""
     build_image "$variant" "$dir" cgal-base "" && : $((success_count++)) || : $((fail_count++))
   fi
-  
+
   if [ $BUILD_TOOLBOX -eq 1 ]; then
     echo ""
     build_image "$variant" "$dir" cgal-toolbox "-toolbox" && : $((success_count++)) || : $((fail_count++))
