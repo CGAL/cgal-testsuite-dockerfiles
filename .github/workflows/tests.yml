@@ -157,8 +157,9 @@ jobs:
       run: |
         set -uo pipefail
         [ -n "${ACTIONS_RUNNER_DEBUG:-}" ] && set -x
-        exec >> "$GITHUB_STEP_SUMMARY"
+        exec > >(tee -a "$GITHUB_STEP_SUMMARY")
 
+        # shellcheck disable=SC2296
         prefix=$(echo "${{ matrix.test_platform }}" | tr 'A-Z' 'a-z')
         mapfile -t images < <(
           docker images --format '{{.Repository}}:{{.Tag}}' cgal/testsuite-docker |
