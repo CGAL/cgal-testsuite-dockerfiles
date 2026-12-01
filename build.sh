@@ -202,11 +202,12 @@ build_image() {
 
   # Extract the base image from the ARG line if this is a derived image
   if grep -q '^ARG base_image=' "$dir/Dockerfile"; then
-    local base_image_default=$(grep '^ARG base_image=' "$dir/Dockerfile" | sed 's/^ARG base_image=//')
+    local base_image_default
+    base_image_default=$(grep '^ARG base_image=' "$dir/Dockerfile" | sed 's/^ARG base_image=//')
     # Replace the default registry/namespace/image with the actual ones we're using
-    base_image_default=$(echo "$base_image_default" | sed "s|^cgal/testsuite-docker:|${REGISTRY}/${NAMESPACE}/${IMAGE_NAME}:|")
+    base_image_default="${base_image_default/#cgal\/testsuite-docker:/${REGISTRY}/${NAMESPACE}/${IMAGE_NAME}:}"
     # Dockerfiles with a shared stage configure toolbox after that stage.
-    if ! grep -q '^FROM ${base_image} AS cgal-common$' "$dir/Dockerfile"; then
+    if ! grep -Fq "FROM \${base_image} AS cgal-common" "$dir/Dockerfile"; then
       base_image_default="${base_image_default}${suffix}"
     fi
     auto_args+=(--build-arg "base_image=${base_image_default}")
