@@ -40,6 +40,15 @@ RUN  git clone https://github.com/fastfloat/fast_float \
  &&  cmake --install /fast_float/build \
  &&  rm -rf /fast_float
 
+# OR-Tools
+RUN wget https://github.com/google/or-tools/archive/refs/tags/v9.15.tar.gz \
+ && tar xzf v9.15.tar.gz \
+ && cd or-tools-9.15 \
+ && cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_DEPS=ON  . \
+ && make install -j"$(nproc)" \
+ && cd .. \
+ && rm -r or-tools-9.15 v9.15.tar.gz
+
 
 ENV CGAL_TEST_PLATFORM="Debian-Stable"
 ENV CGAL_SUMMARY_NAME="Debian-stable-Debug"

@@ -38,6 +38,16 @@ RUN git clone --depth=1 --shallow-submodules  https://gitlab.com/libeigen/eigen.
         cmake --install /eigen/build && \
         rm -rf /eigen
 
+# OR-Tools
+RUN wget https://github.com/google/or-tools/archive/refs/tags/v9.15.tar.gz \
+ && tar xzf v9.15.tar.gz \
+ && cd or-tools-9.15 \
+ && cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_DEPS=ON  . \
+ && make install -j"$(nproc)" \
+ && cd .. \
+ && rm -r or-tools-9.15 v9.15.tar.gz
+
+
 ENV CGAL_TEST_PLATFORM="Ubuntu-latest-GCC6"
 ENV CGAL_SUMMARY_NAME="Ubuntu-latest-GCC_master-Debug"
 ENV CGAL_CMAKE_FLAGS="(\"-DCGAL_CXX_FLAGS=-DDONT_USE_BOOST_PROGRAM_OPTIONS -Wall -Wno-expansion-to-defined\")"
