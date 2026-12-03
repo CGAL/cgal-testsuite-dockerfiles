@@ -58,6 +58,14 @@ RUN  git clone https://github.com/fastfloat/fast_float \
  &&  cmake --install /fast_float/build \
  &&  rm -rf /fast_float
 
+# OR-Tools
+RUN git clone --depth 1 -b v9.15 https://github.com/google/or-tools.git /or-tools \
+ && cmake -S /or-tools -B /or-tools/build -DCMAKE_BUILD_TYPE=Release -DBUILD_DEPS=ON \
+          -DBUILD_SAMPLES=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
+ && cmake --build /or-tools/build --parallel "$(nproc)" \
+ && cmake --install /or-tools/build \
+ && rm -rf /or-tools
+
 ENV CGAL_TEST_PLATFORM="Debian-Testing"
 ENV CGAL_SUMMARY_NAME="Debian-testing-Debug"
 ENV INIT_FILE=/tmp/init.cmake

@@ -13,6 +13,15 @@ RUN git clone -b develop --depth=1 --shallow-submodules --recursive https://gith
         ./b2 -d0 install -j4 && \
         cd .. && rm -rf boost
 
+# OR-Tools
+RUN git clone --depth 1 -b v9.15 https://github.com/google/or-tools.git /or-tools \
+ && cmake -S /or-tools -B /or-tools/build -DCMAKE_BUILD_TYPE=Release -DBUILD_DEPS=ON \
+          -DBUILD_SAMPLES=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
+ && cmake --build /or-tools/build --parallel "$(nproc)" \
+ && cmake --install /or-tools/build \
+ && rm -rf /or-tools
+
+
 LABEL org.cgal.releases_to_ignore="^(4|5\\.0)"
 
 FROM cgal-common AS cgal-base
