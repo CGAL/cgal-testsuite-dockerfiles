@@ -35,6 +35,16 @@ RUN git clone --depth 1 https://github.com/Kitware/CMake.git \
     && cd ../.. \
     && rm -rf ./CMake
 
+# OR-Tools
+RUN wget https://github.com/google/or-tools/archive/refs/tags/v9.15.tar.gz \
+ && tar xzf v9.15.tar.gz \
+ && cd or-tools-9.15 \
+ && cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_DEPS=ON  . \
+ && make install -j"$(nproc)" \
+ && cd .. \
+ && rm -r or-tools-9.15 v9.15.tar.gz
+
+
 # create a group for building AUR (user contributed) packages from sources
 # (not allowed as root for security reasons)
 RUN groupadd -r makepkg && \
