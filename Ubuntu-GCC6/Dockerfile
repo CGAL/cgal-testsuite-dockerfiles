@@ -33,7 +33,7 @@ RUN git clone -b develop --depth=1 --shallow-submodules --recursive https://gith
 
 RUN git clone --depth=1 --shallow-submodules  https://gitlab.com/libeigen/eigen.git && \
         git -C /eigen submodule update --quiet --init --recursive && \
-        cmake -S /eigen -B /eigen/build && \
+        cmake -S /eigen -B /eigen/build -DEIGEN_BUILD_BLAS=OFF -DEIGEN_BUILD_LAPACK=OFF && \
         cmake --build /eigen/build --parallel "$(nproc)" && \
         cmake --install /eigen/build && \
         rm -rf /eigen
