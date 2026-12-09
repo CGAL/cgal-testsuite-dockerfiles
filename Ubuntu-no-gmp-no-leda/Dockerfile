@@ -33,15 +33,6 @@ RUN sed -i 's/\r$//' /tmp/fix-cuda-glibc-noexcept.sh \
  && rm -rf /home/protosphereextended /home/cuda-samples \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# OR-Tools
-RUN git clone --depth 1 -b v9.15 https://github.com/google/or-tools.git /or-tools \
- && cmake -S /or-tools -B /or-tools/build -DCMAKE_BUILD_TYPE=Release -DBUILD_DEPS=ON \
-          -DBUILD_SAMPLES=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
- && cmake --build /or-tools/build --parallel "$(nproc)" \
- && cmake --install /or-tools/build \
- && rm -rf /or-tools
-
-
 FROM cgal-common AS cgal-base
 ARG dockerfile_url
 ARG image_tag
