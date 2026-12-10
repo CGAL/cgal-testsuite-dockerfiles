@@ -14,6 +14,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     libmpfi-dev \
     libtbb-dev git \
     nlohmann-json3-dev \
+    libabsl-dev libre2-dev libbz2-dev coinor-libcbc-dev pkgconf \
     lsb-release \
     libyaml-cpp-dev \
     libgl-dev \
@@ -98,6 +99,18 @@ RUN  git clone https://github.com/fastfloat/fast_float \
  &&  cmake --build /fast_float/build --parallel "$(nproc)" \
  &&  cmake --install /fast_float/build \
  && rm -rf /fast_float
+
+# OR-Tools
+RUN git clone --depth 1 -b v9.15 https://github.com/google/or-tools.git /or-tools \
+ && cmake -S /or-tools -B /or-tools/build -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=/usr/local/or-tools \
+          -DBUILD_DEPS=OFF -DBUILD_Protobuf=ON \
+          -DUSE_COINOR=ON -DUSE_HIGHS=OFF -DUSE_SCIP=OFF \
+          -DBUILD_FLATZINC=OFF -DBUILD_SAMPLES=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
+ && cmake --build /or-tools/build --parallel "$(nproc)" \
+ && cmake --install /or-tools/build \
+ && rm -rf /or-tools
+ENV ortools_ROOT=/usr/local/or-tools
 
 ENV CGAL_TEST_PLATFORM="Ubuntu-Latest"
 ENV CGAL_SUMMARY_NAME="Ubuntu-latest-Debug"

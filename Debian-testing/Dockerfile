@@ -36,6 +36,9 @@ RUN apt-get clean && apt-get update && apt-get install -y --no-install-recommend
     lsb-release \
     libvtk9-dev vtk9 \
     nlohmann-json3-dev \
+    libbz2-dev \
+    coinor-libcbc-dev \
+    pkgconf \
     wget \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
@@ -57,6 +60,18 @@ RUN  git clone https://github.com/fastfloat/fast_float \
  &&  cmake --build /fast_float/build --parallel "$(nproc)" \
  &&  cmake --install /fast_float/build \
  &&  rm -rf /fast_float
+
+# OR-Tools
+RUN git clone --depth 1 -b v9.15 https://github.com/google/or-tools.git /or-tools \
+ && cmake -S /or-tools -B /or-tools/build -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=/usr/local/or-tools \
+          -DBUILD_DEPS=OFF -DBUILD_absl=ON -DBUILD_re2=ON -DBUILD_Protobuf=ON \
+          -DUSE_COINOR=ON -DUSE_HIGHS=OFF -DUSE_SCIP=OFF \
+          -DBUILD_FLATZINC=OFF -DBUILD_SAMPLES=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
+ && cmake --build /or-tools/build --parallel "$(nproc)" \
+ && cmake --install /or-tools/build \
+ && rm -rf /or-tools
+ENV ortools_ROOT=/usr/local/or-tools
 
 ENV CGAL_TEST_PLATFORM="Debian-Testing"
 ENV CGAL_SUMMARY_NAME="Debian-testing-Debug"

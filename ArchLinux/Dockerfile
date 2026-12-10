@@ -21,6 +21,7 @@ RUN pacman-key --init && pacman --noconfirm -Syu archlinux-keyring && \
               qt6-base qt6-tools qt6-svg qt6-websockets qt6-declarative \
 	          intel-tbb \
                   nlohmann-json \
+                  coin-or-cbc coin-or-clp scip \
     && pacman -S --needed --noconfirm --asdeps \
                  freetype2 gsl libspiro lua poppler python3 qtspell zlib \
     && pacman -Scc --noconfirm
@@ -34,6 +35,18 @@ RUN git clone --depth 1 https://github.com/Kitware/CMake.git \
     && make install \
     && cd ../.. \
     && rm -rf ./CMake
+
+# OR-Tools
+RUN git clone --depth 1 -b v9.15 https://github.com/google/or-tools.git /or-tools \
+ && cmake -S /or-tools -B /or-tools/build -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=/usr/local/or-tools \
+          -DBUILD_DEPS=OFF -DBUILD_absl=ON -DBUILD_re2=ON -DBUILD_Protobuf=ON \
+          -DUSE_COINOR=ON -DUSE_HIGHS=OFF -DUSE_SCIP=ON \
+          -DBUILD_FLATZINC=OFF -DBUILD_SAMPLES=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
+ && cmake --build /or-tools/build --parallel "$(nproc)" \
+ && cmake --install /or-tools/build \
+ && rm -rf /or-tools
+ENV ortools_ROOT=/usr/local/or-tools
 
 # create a group for building AUR (user contributed) packages from sources
 # (not allowed as root for security reasons)
