@@ -233,3 +233,7 @@ jobs:
         fi
 
         rm -f "$detail_file"
+
+        if [ "$total_fail" -gt 0 ]; then
+          exit 1
+        fi
