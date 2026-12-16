@@ -165,17 +165,14 @@ library), set up a Docker image that provides that environment. Don't
 forget to make sure your installed library is preferred by CMake over
 the system library by setting appropriate environment variables.
 
-To control how the testsuite is being build use the environment
-variable `CGAL_CMAKE_FLAGS` to change the CMake invocation. This
-variable must look like an declaration where each array element
-contains one command line argument of the cmake call, e.g.
+To configure the testsuite build, set `INIT_FILE` to a CMake initial-cache
+file. The runner passes it to CMake using `-C`. For example:
 
-```Dockerfile
-    ENV CGAL_CMAKE_FLAGS="(\"-DCGAL_CXX_FLAGS=-std=c++11 -Wextra\" \"-DCMAKE_CXX_FLAGS=-fno-asm\")"
+```cmake
+set(CMAKE_CXX_FLAGS "-std=c++11 -Wextra" CACHE STRING "")
 ```
 
-You can also change default build variables through the classic
-environment variables (e.g. `LD_FLAGS`, `CXX_FLAGS`).
+The `CGAL_CMAKE_FLAGS` environment variable is not used by the testsuite runner.
 
 ## Required Non-Standard Python Packages
 
