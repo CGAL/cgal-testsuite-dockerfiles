@@ -80,4 +80,4 @@ LABEL com.github.containers.toolbox="true" \
       usage="This image is meant to be used with the toolbox command"
 
 COPY --from=root Debian-stable/toolbox-setup.sh /tmp/toolbox-setup.sh
-RUN sh /tmp/toolbox-setup.sh libcap2-bin && rm /tmp/toolbox-setup.sh
+RUN sh /tmp/toolbox-setup.sh && rm /tmp/toolbox-setup.sh

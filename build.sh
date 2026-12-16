@@ -191,7 +191,9 @@ build_image() {
   echo "  From: $dir/Dockerfile (target: $target)"
   echo "  Tag:  $image"
   echo ""
-
+  if [ -n "$GITHUB_ACTIONS" ]; then
+    echo "::group::Building ${target} image: ${variant}"
+  fi
   # Derived images (FROM another testsuite image) pass base_image as a build arg
   if ! grep -q 'AS cgal-base' "$dir/Dockerfile"; then
     # Not expected to reach here since we've updated all derived images
@@ -200,11 +202,12 @@ build_image() {
 
   # Extract the base image from the ARG line if this is a derived image
   if grep -q '^ARG base_image=' "$dir/Dockerfile"; then
-    local base_image_default=$(grep '^ARG base_image=' "$dir/Dockerfile" | sed 's/^ARG base_image=//')
+    local base_image_default
+    base_image_default=$(grep '^ARG base_image=' "$dir/Dockerfile" | sed 's/^ARG base_image=//')
     # Replace the default registry/namespace/image with the actual ones we're using
-    base_image_default=$(echo "$base_image_default" | sed "s|^cgal/testsuite-docker:|${REGISTRY}/${NAMESPACE}/${IMAGE_NAME}:|")
+    base_image_default="${base_image_default/#cgal\/testsuite-docker:/${REGISTRY}/${NAMESPACE}/${IMAGE_NAME}:}"
     # Dockerfiles with a shared stage configure toolbox after that stage.
-    if ! grep -q '^FROM ${base_image} AS cgal-common$' "$dir/Dockerfile"; then
+    if ! grep -Fq "FROM \${base_image} AS cgal-common" "$dir/Dockerfile"; then
       base_image_default="${base_image_default}${suffix}"
     fi
     auto_args+=(--build-arg "base_image=${base_image_default}")
@@ -234,6 +237,9 @@ build_image() {
     fi
     echo -e "${GREEN}✓ Pushed: $image${NC}"
   fi
+  if [ -n "$GITHUB_ACTIONS" ]; then
+    echo "::endgroup::"
+  fi
 }
 
 # Build the requested images of one variant and update the counters
@@ -244,7 +250,7 @@ build_variant() {
     echo ""
     build_image "$variant" "$dir" cgal-base "" && : $((success_count++)) || : $((fail_count++))
   fi
-  
+
   if [ $BUILD_TOOLBOX -eq 1 ]; then
     echo ""
     build_image "$variant" "$dir" cgal-toolbox "-toolbox" && : $((success_count++)) || : $((fail_count++))
