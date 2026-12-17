@@ -20,6 +20,9 @@ jobs:
   compile-and-push-docker-images:
     name: Docker images
     runs-on: ubuntu-latest
+    env:
+      # Not available to pull requests from forks
+      DOCKERHUB_PASSWORD: ${{ secrets.PASSWD }}
     strategy:
       matrix:
         test_platform: ['ArchLinux','Debian-stable','Debian-testing','Fedora','Fedora-32','Fedora-rawhide','Ubuntu']
@@ -45,6 +48,11 @@ jobs:
     - name: Git checkout
       uses: actions/checkout@v7
 
+    # Authenticated pulls avoid anonymous rate limits and token errors
+    - name: Log in to Docker Hub
+      if: ${{ env.DOCKERHUB_PASSWORD != '' }}
+      run: echo "$DOCKERHUB_PASSWORD" | docker login -u maxgimeno --password-stdin
+
     - name: Build standard and toolbox images
       env:
         REGISTRY: docker.io
@@ -53,7 +61,16 @@ jobs:
       run: |
         set -e
         [ -n "$ACTIONS_RUNNER_DEBUG" ] && set -x
-        bash -$- ./build.sh ${{ matrix.variants }}
+        # Registry hiccups are transient; layers already built are cached on retry.
+        for attempt in 1 2 3; do
+          bash -$- ./build.sh ${{ matrix.variants }} && break
+          if [ "$attempt" -eq 3 ]; then
+            echo "ERROR: build failed after $attempt attempts"
+            exit 1
+          fi
+          echo "Build attempt $attempt failed; retrying in 60 seconds..."
+          sleep 60
+        done
         docker images
 
         # Validate image count
@@ -230,8 +247,16 @@ jobs:
       run: |
         set -e
         [ -n "$ACTIONS_RUNNER_DEBUG" ] && set -x
-        docker login -u maxgimeno -p ${{ secrets.PASSWD }}
-        docker push --all-tags docker.io/cgal/testsuite-docker
+        # Pushes are idempotent, so retrying after a transient registry error is safe.
+        for attempt in 1 2 3 4; do
+          docker push --all-tags docker.io/cgal/testsuite-docker && break
+          if [ "$attempt" -eq 4 ]; then
+            echo "ERROR: push failed after $attempt attempts"
+            exit 1
+          fi
+          echo "Push attempt $attempt failed; retrying in $((attempt * 30)) seconds..."
+          sleep $((attempt * 30))
+        done
 
         exec >> "$GITHUB_STEP_SUMMARY"
         echo
