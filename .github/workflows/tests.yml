@@ -29,7 +29,7 @@ jobs:
         include:
           # Variants of each platform, base images before the images derived from them
           - test_platform: ArchLinux
-            variants: ArchLinux ArchLinux-CXX14 ArchLinux-CXX17-Release ArchLinux-clang ArchLinux-clang-CXX14 ArchLinux-clang-CXX17-Release ArchLinux-clang-CXX20-Release ArchLinux-clang-Release
+            variants: ArchLinux ArchLinux-CXX17-Release ArchLinux-clang ArchLinux-clang-CXX14 ArchLinux-clang-CXX17-Release ArchLinux-clang-CXX20-Release ArchLinux-clang-Release
           - test_platform: Debian-stable
             variants: Debian-stable Debian-stable-Release Debian-stable-cross-compilation-for-arm
           - test_platform: Debian-testing

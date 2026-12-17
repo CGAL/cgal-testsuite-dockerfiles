@@ -91,27 +91,26 @@ the SELinux section below.
 non-zero status; `SHOULD` recommendations are reported as `WARN` (use
 `--strict` to treat them as failures). CI checks each toolbox variant before
 publishing images and fails if a required check fails. The script uses `docker`,
-or `podman` if `docker` is not installed
-(override with `CONTAINER_ENGINE`).
+or `podman` if `docker` is not installed (override with `CONTAINER_ENGINE`).
 
 ## Running the testsuite
 
 To run the testsuite using this image:
 
 ```bash
-    ./test_cgal.py --user **** --passwd **** --images cgal-testsuite/centos6
+    ./test_cgal.py --user **** --passwd **** --images cgal/testsuite-docker:debian-stable
 ```
 
-If you would like to use an already extraced internal release:
+If you would like to use an already extracted internal release:
 
 ```bash
-    ./test_cgal.py --use-local --testsuite /path/to/release --images cgal-testsuite/centos6
+    ./test_cgal.py --use-local --testsuite /path/to/release --images cgal/testsuite-docker:debian-stable
 ```
 
 It is also possible to only test specific packages, but keep in mind that this will alter the release:
 
 ```bash
-    ./test_cgal.py --use-local --testsuite /path/to/release --images cgal-testsuite/centos6 \
+    ./test_cgal.py --use-local --testsuite /path/to/release --images cgal/testsuite-docker:debian-stable \
                    --packages Core Mesh_2 Mesh_3
 ```
 
@@ -150,8 +149,8 @@ cronjob the following configuration could be used:
     --tester-address joe@example.com
     --testsuite /path/to/testsuite
     --testresults /path/to/testresults
-    --images cgal/testsuite-docker:centos5
-             cgal/testsuite-docker:centos6
+    --images cgal/testsuite-docker:debian-stable
+             cgal/testsuite-docker:fedora
              cgal/testsuite-docker:archlinux
 ```
 
@@ -167,26 +166,28 @@ forget to make sure your installed library is preferred by CMake over
 the system library by setting appropriate environment variables.
 
 To configure the testsuite build, set `INIT_FILE` to a CMake initial-cache
-file. The runner passes it to CMake using `-C`. For example:
+file. The runner passes it to CMake using `-C`. Each image directory has an
+`init.cmake` that its Dockerfile copies to `/tmp/init.cmake` and sets as
+`INIT_FILE`; change the compiler flags and CMake options of an image there. For
+example:
 
 ```cmake
-set(CMAKE_CXX_FLAGS "-std=c++11 -Wextra" CACHE STRING "")
+set(CMAKE_CXX_FLAGS "-std=c++17 -Wextra" CACHE STRING "")
 ```
 
-The `CGAL_CMAKE_FLAGS` environment variable is not used by the testsuite runner.
+## Required Python Packages
 
-## Required Non-Standard Python Packages
-
-The code requires several non-standard python2 packages, which are
+The scripts require Python 3 and the following non-standard packages, which are
 available in all common distributions.
 
-- `docker`
-- `xdg`
+- `docker` (docker-py)
+- `pyxdg` (provides the `xdg` module)
+- `sdnotify`
 
 They can be installed using `pip`:
 
 ```bash
-    pip install docker xdg
+    pip install docker pyxdg sdnotify
 ```
 
 ## SELinux issues
