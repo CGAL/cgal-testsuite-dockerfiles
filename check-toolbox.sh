@@ -244,12 +244,11 @@ for image in "${IMAGES[@]}"; do
   output=$(printf '%s\n' "$PROBE" |
     "$CONTAINER_ENGINE" run --rm -i --user 0 --network none --entrypoint /bin/sh "$image" -s 2>&1)
   status=$?
-  if [ $status -ne 0 ] && ! grep -Eq '^(PASS|WARN|FAIL) ' <<<"$output"; then
+  while IFS= read -r line; do
+    [ -n "$line" ] && report "$line"
+  done <<<"$output"
+  if [ $status -ne 0 ]; then
     report "FAIL could not run the checks (exit status $status): $output"
-  else
-    while IFS= read -r line; do
-      [ -n "$line" ] && report "$line"
-    done <<<"$output"
   fi
 
   echo "  -> $fails failure(s), $warns warning(s)"

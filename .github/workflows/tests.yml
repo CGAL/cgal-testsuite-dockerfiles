@@ -15,6 +15,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7
     - run: bash tests/test-build.sh
+    - run: bash tests/test-toolbox.sh
 
   compile-and-push-docker-images:
     name: Docker images
@@ -147,29 +148,6 @@ jobs:
           done
         fi
 
-    - name: Push images
-      if: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master' }}
-      run: |
-        set -e
-        [ -n "$ACTIONS_RUNNER_DEBUG" ] && set -x
-        docker login -u maxgimeno -p ${{ secrets.PASSWD }}
-        docker push --all-tags docker.io/cgal/testsuite-docker
-
-        exec >> "$GITHUB_STEP_SUMMARY"
-        echo
-        echo "### Images pushed to Docker Hub"
-        echo
-        prefix=$(echo "${{ matrix.test_platform }}" | tr 'A-Z' 'a-z')
-        docker images --format '{{.Repository}}:{{.Tag}}' cgal/testsuite-docker | grep "^cgal/testsuite-docker:${prefix}" | sed 's/^/- /'
-
-    - name: Skip push on pull requests
-      if: ${{ !(github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') || github.ref != 'refs/heads/master' }}
-      run: |
-        exec >> "$GITHUB_STEP_SUMMARY"
-        echo
-        echo "### Push skipped"
-        echo "Images are only pushed on merges to master branch."
-
     - name: Check the Toolbx images
       run: |
         set -eo pipefail
@@ -194,11 +172,21 @@ jobs:
 
         for image in $toolbox_images; do
           echo "**Checking:** \`${image}\`"
-          result_output=$(bash -$- ./check-toolbox.sh "$image" 2>&1 | sed -E 's/^[[:space:]]+//' | grep -E '^(PASS|FAIL|WARN) ' || true)
+          if output=$(bash ./check-toolbox.sh "$image" 2>&1); then
+            check_failed=0
+          else
+            check_failed=1
+            printf '%s\n' "$output" >&2
+          fi
+          result_output=$(printf '%s\n' "$output" | sed -E 's/^[[:space:]]+//' | grep -E '^(PASS|FAIL|WARN) ' || true)
 
           image_pass=$(echo "$result_output" | grep -c '^PASS' || true)
           image_fail=$(echo "$result_output" | grep -c '^FAIL' || true)
           image_warn=$(echo "$result_output" | grep -c '^WARN' || true)
+          if [ "$check_failed" -eq 1 ] && [ "$image_fail" -eq 0 ]; then
+            image_fail=1
+            result_output="${result_output}"$'\n'"FAIL toolbox checker exited unsuccessfully; see job log"
+          fi
 
           total_pass=$((total_pass + image_pass))
           total_fail=$((total_fail + image_fail))
@@ -233,3 +221,29 @@ jobs:
         fi
 
         rm -f "$detail_file"
+        if [ "$total_fail" -gt 0 ]; then
+          exit 1
+        fi
+
+    - name: Push images
+      if: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master' }}
+      run: |
+        set -e
+        [ -n "$ACTIONS_RUNNER_DEBUG" ] && set -x
+        docker login -u maxgimeno -p ${{ secrets.PASSWD }}
+        docker push --all-tags docker.io/cgal/testsuite-docker
+
+        exec >> "$GITHUB_STEP_SUMMARY"
+        echo
+        echo "### Images pushed to Docker Hub"
+        echo
+        prefix=$(echo "${{ matrix.test_platform }}" | tr 'A-Z' 'a-z')
+        docker images --format '{{.Repository}}:{{.Tag}}' cgal/testsuite-docker | grep "^cgal/testsuite-docker:${prefix}" | sed 's/^/- /'
+
+    - name: Skip push on pull requests
+      if: ${{ !(github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') || github.ref != 'refs/heads/master' }}
+      run: |
+        exec >> "$GITHUB_STEP_SUMMARY"
+        echo
+        echo "### Push skipped"
+        echo "Images are only pushed on merges to master branch."

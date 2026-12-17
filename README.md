@@ -89,8 +89,9 @@ the SELinux section below.
 
 `MUST` requirements are reported as `FAIL` and make the script exit with a
 non-zero status; `SHOULD` recommendations are reported as `WARN` (use
-`--strict` to treat them as failures). The script is run in the CI for each
-toolbox variant. It uses `docker`, or `podman` if `docker` is not installed
+`--strict` to treat them as failures). CI checks each toolbox variant before
+publishing images and fails if a required check fails. The script uses `docker`,
+or `podman` if `docker` is not installed
 (override with `CONTAINER_ENGINE`).
 
 ## Running the testsuite

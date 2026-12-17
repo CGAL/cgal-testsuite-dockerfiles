@@ -7,4 +7,5 @@ pacman -Syu --noconfirm sudo zsh systemd-libs libcap shadow flatpak-xdg-utils p1
 printf '%s\n' '%wheel ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/99-toolbox
 chmod 0440 /etc/sudoers.d/99-toolbox
 pacman -Scc --noconfirm
+if getent passwd makepkg >/dev/null; then userdel makepkg; fi
 rm -rf /home/makepkg
