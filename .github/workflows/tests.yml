@@ -8,21 +8,24 @@ on:
     # On Sundays at 01:00
     - cron: '0 1 * * SUN'
 
+# The jobs only read the repository, whereas the default token is read-write.
+permissions:
+  contents: read
+
 jobs:
   build-script-tests:
     name: Build script tests
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
     - run: bash tests/test-build.sh
     - run: bash tests/test-toolbox.sh
 
   compile-and-push-docker-images:
     name: Docker images
     runs-on: ubuntu-latest
-    env:
-      # Not available to pull requests from forks
-      DOCKERHUB_PASSWORD: ${{ secrets.PASSWD }}
     strategy:
       matrix:
         test_platform: ['ArchLinux','Debian-stable','Debian-testing','Fedora','Fedora-32','Fedora-rawhide','Ubuntu']
@@ -47,11 +50,24 @@ jobs:
     steps:
     - name: Git checkout
       uses: actions/checkout@v7
+      with:
+        persist-credentials: false
 
-    # Authenticated pulls avoid anonymous rate limits and token errors
-    - name: Log in to Docker Hub
-      if: ${{ env.DOCKERHUB_PASSWORD != '' }}
-      run: echo "$DOCKERHUB_PASSWORD" | docker login -u maxgimeno --password-stdin
+    # Authenticated pulls avoid anonymous rate limits and token errors.
+    # This login stays in the Docker configuration during the builds and the
+    # tests, so its token must be read-only. The credentials that can push are
+    # used by the "Push images" step only.
+    - name: Log in to Docker Hub (read-only)
+      env:
+        # Not available to pull requests from forks
+        DOCKERHUB_READ_USERNAME: ${{ vars.DOCKERHUB_READ_USERNAME }}
+        DOCKERHUB_READ_TOKEN: ${{ secrets.DOCKERHUB_READ_TOKEN }}
+      run: |
+        if [ -z "$DOCKERHUB_READ_USERNAME" ] || [ -z "$DOCKERHUB_READ_TOKEN" ]; then
+          echo "No read-only Docker Hub credentials: images are pulled anonymously."
+          exit 0
+        fi
+        docker login -u "$DOCKERHUB_READ_USERNAME" --password-stdin <<<"$DOCKERHUB_READ_TOKEN"
 
     - name: Build standard and toolbox images
       env:
@@ -244,12 +260,21 @@ jobs:
 
     - name: Push images
       if: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master' }}
+      env:
+        DOCKERHUB_PUSH_USERNAME: ${{ vars.DOCKERHUB_PUSH_USERNAME }}
+        DOCKERHUB_PUSH_TOKEN: ${{ secrets.DOCKERHUB_PUSH_TOKEN }}
       run: |
         set -e
+        # Checked before tracing is enabled, so that the token is never traced
+        if [ -z "$DOCKERHUB_PUSH_USERNAME" ] || [ -z "$DOCKERHUB_PUSH_TOKEN" ]; then
+          echo "ERROR: the variable DOCKERHUB_PUSH_USERNAME and the secret DOCKERHUB_PUSH_TOKEN are required to push"
+          exit 1
+        fi
         [ -n "$ACTIONS_RUNNER_DEBUG" ] && set -x
-        # Pushes are idempotent, so retrying after a transient registry error is safe.
+        # Logins and pushes are idempotent, so retrying after a transient registry error is safe.
         for attempt in 1 2 3 4; do
-          docker push --all-tags docker.io/cgal/testsuite-docker && break
+          docker login -u "$DOCKERHUB_PUSH_USERNAME" --password-stdin <<<"$DOCKERHUB_PUSH_TOKEN" &&
+            docker push --all-tags docker.io/cgal/testsuite-docker && break
           if [ "$attempt" -eq 4 ]; then
             echo "ERROR: push failed after $attempt attempts"
             exit 1
