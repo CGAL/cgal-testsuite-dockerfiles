@@ -40,7 +40,7 @@ RUN wget --progress=dot:giga https://github.com/InsightSoftwareConsortium/ITK/re
  && cmake -S /InsightToolkit-5.3.0 -B /InsightToolkit-5.3.0/build -DCMAKE_BUILD_TYPE=Release \
  && sed -i '1 i\#include <stdint.h>' /InsightToolkit-5.3.0/Modules/Core/Common/include/itkFloatingPointExceptions.h \
  && sed -i '1 i\#include <stdint.h>' /InsightToolkit-5.3.0/Modules/Filtering/MathematicalMorphology/include/itkMathematicalMorphologyEnums.h \
- && cmake --build /InsightToolkit-5.3.0/build --parallel "$(nproc)" --verbose \
+ && cmake --build /InsightToolkit-5.3.0/build --parallel "$(nproc)" \
  && cmake --install /InsightToolkit-5.3.0/build \
  && rm -rf /InsightToolkit-5.3.0 /InsightToolkit-5.3.0.tar.gz
 
@@ -101,7 +101,6 @@ RUN  git clone https://github.com/fastfloat/fast_float \
 
 ENV CGAL_TEST_PLATFORM="Ubuntu-Latest"
 ENV CGAL_SUMMARY_NAME="Ubuntu-latest-Debug"
-ENV CGAL_CMAKE_FLAGS="(\"-DWITH_CGAL_Qt5:BOOL=OFF\")"
 ENV INIT_FILE=/tmp/init.cmake
 COPY init.cmake /tmp/init.cmake
 

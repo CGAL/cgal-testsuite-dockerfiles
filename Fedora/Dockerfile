@@ -48,7 +48,6 @@ RUN bash /tmp/install_lastools.sh
 
 ENV CGAL_TEST_PLATFORM="Fedora"
 ENV CGAL_SUMMARY_NAME="Fedora-latest-Debug"
-ENV CGAL_CMAKE_FLAGS=""
 ENV INIT_FILE=/tmp/init.cmake
 COPY init.cmake /tmp/init.cmake
 
