@@ -1,7 +1,7 @@
-FROM archlinux:base-devel AS cgal-common
+FROM archlinux:base-devel AS cgal-deps
 
 # Install additional packages beyond the baseline.
-# Install dependencies of the AUR (user repository) packages to be built from source later.
+# Install dependencies of the AUR (user repository) packages.
 #   ipe: freetype2, gsl, libspiro, lua, poppler, python3, qtspell, zlib
 # and clean up the package cache
 RUN pacman-key --init && pacman --noconfirm -Syu archlinux-keyring && \
@@ -25,16 +25,8 @@ RUN pacman-key --init && pacman --noconfirm -Syu archlinux-keyring && \
     && pacman -S --needed --noconfirm --asdeps \
                  freetype2 gsl libspiro lua poppler python3 qtspell zlib \
     && pacman -Scc --noconfirm
-# Install the latest CMake from GitHub's default branch.
-RUN git clone --depth 1 https://github.com/Kitware/CMake.git \
-    && cd ./CMake \
-    && mkdir build \
-    && cd build \
-    && env CC=cc CXX=c++ ../bootstrap \
-    && make -j"$(nproc)" \
-    && make install \
-    && cd ../.. \
-    && rm -rf ./CMake
+
+FROM cgal-deps AS aur-build
 
 # OR-Tools
 RUN git clone --depth 1 -b v9.15 https://github.com/google/or-tools.git /or-tools \
@@ -76,14 +68,23 @@ RUN set -e; \
         cd /tmp/makepkg; \
     done
 
-# install AUR packages and get rid of the build directories afterwards
-# The testsuite and toolbox image require a root default.
-# hadolint ignore=DL3002
-USER 0
-WORKDIR /tmp/makepkg
-RUN pacman -U --noconfirm ./*.pkg.tar.zst && \
-    rm ./*.pkg.tar.zst && \
+FROM cgal-deps AS cgal-common
+
+# Install the AUR packages without retaining their build directories or archives.
+RUN --mount=type=bind,from=aur-build,source=/tmp/makepkg,target=/tmp/aur-packages \
+    pacman -U --noconfirm /tmp/aur-packages/*.pkg.tar.zst && \
     pacman -Scc --noconfirm
+
+# Install the latest CMake from GitHub's default branch.
+RUN git clone --depth 1 https://github.com/Kitware/CMake.git \
+    && cd ./CMake \
+    && mkdir build \
+    && cd build \
+    && env CC=cc CXX=c++ ../bootstrap \
+    && make -j"$(nproc)" \
+    && make install \
+    && cd ../.. \
+    && rm -rf ./CMake
 
 RUN pacman -Syu --noconfirm --needed unzip wget && pacman -Scc --noconfirm
 

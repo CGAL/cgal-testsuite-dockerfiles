@@ -8,13 +8,20 @@ on:
     # On Sundays at 01:00
     - cron: '0 1 * * SUN'
 
+# The jobs only read the repository, whereas the default token is read-write.
+permissions:
+  contents: read
+
 jobs:
   build-script-tests:
     name: Build script tests
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
     - run: bash tests/test-build.sh
+    - run: bash tests/test-toolbox.sh
 
   compile-and-push-docker-images:
     name: Docker images
@@ -25,7 +32,7 @@ jobs:
         include:
           # Variants of each platform, base images before the images derived from them
           - test_platform: ArchLinux
-            variants: ArchLinux ArchLinux-CXX14 ArchLinux-CXX17-Release ArchLinux-clang ArchLinux-clang-CXX14 ArchLinux-clang-CXX17-Release ArchLinux-clang-CXX20-Release ArchLinux-clang-Release
+            variants: ArchLinux ArchLinux-CXX17-Release ArchLinux-clang ArchLinux-clang-CXX14 ArchLinux-clang-CXX17-Release ArchLinux-clang-CXX20-Release ArchLinux-clang-Release
           - test_platform: Debian-stable
             variants: Debian-stable Debian-stable-Release Debian-stable-cross-compilation-for-arm
           - test_platform: Debian-testing
@@ -43,6 +50,24 @@ jobs:
     steps:
     - name: Git checkout
       uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    # Authenticated pulls avoid anonymous rate limits and token errors.
+    # This login stays in the Docker configuration during the builds and the
+    # tests, so its token must be read-only. The credentials that can push are
+    # used by the "Push images" step only.
+    - name: Log in to Docker Hub (read-only)
+      env:
+        # Not available to pull requests from forks
+        DOCKERHUB_READ_USERNAME: ${{ vars.DOCKERHUB_READ_USERNAME }}
+        DOCKERHUB_READ_TOKEN: ${{ secrets.DOCKERHUB_READ_TOKEN }}
+      run: |
+        if [ -z "$DOCKERHUB_READ_USERNAME" ] || [ -z "$DOCKERHUB_READ_TOKEN" ]; then
+          echo "No read-only Docker Hub credentials: images are pulled anonymously."
+          exit 0
+        fi
+        docker login -u "$DOCKERHUB_READ_USERNAME" --password-stdin <<<"$DOCKERHUB_READ_TOKEN"
 
     - name: Build standard and toolbox images
       env:
@@ -52,7 +77,16 @@ jobs:
       run: |
         set -e
         [ -n "$ACTIONS_RUNNER_DEBUG" ] && set -x
-        bash -$- ./build.sh ${{ matrix.variants }}
+        # Registry hiccups are transient; layers already built are cached on retry.
+        for attempt in 1 2 3; do
+          bash -$- ./build.sh ${{ matrix.variants }} && break
+          if [ "$attempt" -eq 3 ]; then
+            echo "ERROR: build failed after $attempt attempts"
+            exit 1
+          fi
+          echo "Build attempt $attempt failed; retrying in 60 seconds..."
+          sleep 60
+        done
         docker images
 
         # Validate image count
@@ -147,29 +181,6 @@ jobs:
           done
         fi
 
-    - name: Push images
-      if: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master' }}
-      run: |
-        set -e
-        [ -n "$ACTIONS_RUNNER_DEBUG" ] && set -x
-        docker login -u maxgimeno -p ${{ secrets.PASSWD }}
-        docker push --all-tags docker.io/cgal/testsuite-docker
-
-        exec >> "$GITHUB_STEP_SUMMARY"
-        echo
-        echo "### Images pushed to Docker Hub"
-        echo
-        prefix=$(echo "${{ matrix.test_platform }}" | tr 'A-Z' 'a-z')
-        docker images --format '{{.Repository}}:{{.Tag}}' cgal/testsuite-docker | grep "^cgal/testsuite-docker:${prefix}" | sed 's/^/- /'
-
-    - name: Skip push on pull requests
-      if: ${{ !(github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') || github.ref != 'refs/heads/master' }}
-      run: |
-        exec >> "$GITHUB_STEP_SUMMARY"
-        echo
-        echo "### Push skipped"
-        echo "Images are only pushed on merges to master branch."
-
     - name: Check the Toolbx images
       run: |
         set -eo pipefail
@@ -194,11 +205,21 @@ jobs:
 
         for image in $toolbox_images; do
           echo "**Checking:** \`${image}\`"
-          result_output=$(bash -$- ./check-toolbox.sh "$image" 2>&1 | sed -E 's/^[[:space:]]+//' | grep -E '^(PASS|FAIL|WARN) ' || true)
+          if output=$(bash ./check-toolbox.sh "$image" 2>&1); then
+            check_failed=0
+          else
+            check_failed=1
+            printf '%s\n' "$output" >&2
+          fi
+          result_output=$(printf '%s\n' "$output" | sed -E 's/^[[:space:]]+//' | grep -E '^(PASS|FAIL|WARN) ' || true)
 
           image_pass=$(echo "$result_output" | grep -c '^PASS' || true)
           image_fail=$(echo "$result_output" | grep -c '^FAIL' || true)
           image_warn=$(echo "$result_output" | grep -c '^WARN' || true)
+          if [ "$check_failed" -eq 1 ] && [ "$image_fail" -eq 0 ]; then
+            image_fail=1
+            result_output="${result_output}"$'\n'"FAIL toolbox checker exited unsuccessfully; see job log"
+          fi
 
           total_pass=$((total_pass + image_pass))
           total_fail=$((total_fail + image_fail))
@@ -233,3 +254,46 @@ jobs:
         fi
 
         rm -f "$detail_file"
+        if [ "$total_fail" -gt 0 ]; then
+          exit 1
+        fi
+
+    - name: Push images
+      if: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master' }}
+      env:
+        DOCKERHUB_PUSH_USERNAME: ${{ vars.DOCKERHUB_PUSH_USERNAME }}
+        DOCKERHUB_PUSH_TOKEN: ${{ secrets.DOCKERHUB_PUSH_TOKEN }}
+      run: |
+        set -e
+        # Checked before tracing is enabled, so that the token is never traced
+        if [ -z "$DOCKERHUB_PUSH_USERNAME" ] || [ -z "$DOCKERHUB_PUSH_TOKEN" ]; then
+          echo "ERROR: the variable DOCKERHUB_PUSH_USERNAME and the secret DOCKERHUB_PUSH_TOKEN are required to push"
+          exit 1
+        fi
+        [ -n "$ACTIONS_RUNNER_DEBUG" ] && set -x
+        # Logins and pushes are idempotent, so retrying after a transient registry error is safe.
+        for attempt in 1 2 3 4; do
+          docker login -u "$DOCKERHUB_PUSH_USERNAME" --password-stdin <<<"$DOCKERHUB_PUSH_TOKEN" &&
+            docker push --all-tags docker.io/cgal/testsuite-docker && break
+          if [ "$attempt" -eq 4 ]; then
+            echo "ERROR: push failed after $attempt attempts"
+            exit 1
+          fi
+          echo "Push attempt $attempt failed; retrying in $((attempt * 30)) seconds..."
+          sleep $((attempt * 30))
+        done
+
+        exec >> "$GITHUB_STEP_SUMMARY"
+        echo
+        echo "### Images pushed to Docker Hub"
+        echo
+        prefix=$(echo "${{ matrix.test_platform }}" | tr 'A-Z' 'a-z')
+        docker images --format '{{.Repository}}:{{.Tag}}' cgal/testsuite-docker | grep "^cgal/testsuite-docker:${prefix}" | sed 's/^/- /'
+
+    - name: Skip push on pull requests
+      if: ${{ !(github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') || github.ref != 'refs/heads/master' }}
+      run: |
+        exec >> "$GITHUB_STEP_SUMMARY"
+        echo
+        echo "### Push skipped"
+        echo "Images are only pushed on merges to master branch."
