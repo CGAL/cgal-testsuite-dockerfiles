@@ -170,6 +170,24 @@ get_variant_dir() {
   return 1
 }
 
+# Run a command, with its output in a collapsible group on GitHub Actions.
+# The group is closed even if the command fails, so that what is printed next,
+# such as the result, is visible while the groups are collapsed.
+# Arguments: group title, command...
+run_grouped() {
+  local title="$1" status=0
+  shift
+  if [ -z "${GITHUB_ACTIONS:-}" ]; then
+    "$@"
+    return
+  fi
+  echo "::group::$title"
+  # A single stream keeps the output of the command inside of the group
+  "$@" 2>&1 || status=$?
+  echo "::endgroup::"
+  return "$status"
+}
+
 # Build (and optionally push) one image.
 # Arguments: variant, dir, Docker target, tag suffix ("" or "-toolbox")
 build_image() {
@@ -191,9 +209,6 @@ build_image() {
   echo "  From: $dir/Dockerfile (target: $target)"
   echo "  Tag:  $image"
   echo ""
-  if [ -n "$GITHUB_ACTIONS" ]; then
-    echo "::group::Building ${target} image: ${variant}"
-  fi
   # Derived images (FROM another testsuite image) pass base_image as a build arg
   if ! grep -q 'AS cgal-base' "$dir/Dockerfile"; then
     # Not expected to reach here since we've updated all derived images
@@ -213,7 +228,8 @@ build_image() {
     auto_args+=(--build-arg "base_image=${base_image_default}")
   fi
 
-  if ! docker build --build-context root=. "${auto_args[@]}" "${target_args[@]}" -t "$image" "$dir"; then
+  if ! run_grouped "Build log: ${variant}${suffix}" \
+    docker build --build-context root=. "${auto_args[@]}" "${target_args[@]}" -t "$image" "$dir"; then
     echo -e "${RED}✗ Failed to build: $image${NC}"
     return 1
   fi
@@ -221,7 +237,8 @@ build_image() {
 
   if [ "$TEST_IMAGES" -eq 1 ] && [ "$target" = cgal-base ]; then
     echo -e "${BLUE}Testing: $image${NC}"
-    if ! docker run --rm -v "$CGAL_SOURCE_DIR:/cgal" "$image" bash -c \
+    if ! run_grouped "Test log: ${variant}${suffix}" \
+      docker run --rm -v "$CGAL_SOURCE_DIR:/cgal" "$image" bash -c \
       'cmake -DCMAKE_DISABLE_FIND_PACKAGE_libpointmatcher=ON -DCMAKE_FIND_PACKAGE_PREFER_CONFIG=ON -DWITH_examples=ON -S /cgal -B /build && cmake --build /build -t terrain -v'; then
       echo -e "${RED}✗ Failed to test: $image${NC}"
       return 1
@@ -231,29 +248,34 @@ build_image() {
 
   if [ "${PUSH_IMAGES:-0}" -eq 1 ]; then
     echo -e "${BLUE}Pushing: $image${NC}"
-    if ! docker push "$image"; then
+    if ! run_grouped "Push log: ${variant}${suffix}" docker push "$image"; then
       echo -e "${RED}✗ Failed to push: $image${NC}"
       return 1
     fi
     echo -e "${GREEN}✓ Pushed: $image${NC}"
   fi
-  if [ -n "$GITHUB_ACTIONS" ]; then
-    echo "::endgroup::"
-  fi
 }
 
-# Build the requested images of one variant and update the counters
+# Build the requested images of one variant and record the results
 build_variant() {
   local variant="$1" dir="$2"
 
   if [ $BUILD_STANDARD -eq 1 ]; then
     echo ""
-    build_image "$variant" "$dir" cgal-base "" && : $((success_count++)) || : $((fail_count++))
+    if build_image "$variant" "$dir" cgal-base ""; then
+      : $((success_count++))
+    else
+      failed_images+=("${variant}")
+    fi
   fi
 
   if [ $BUILD_TOOLBOX -eq 1 ]; then
     echo ""
-    build_image "$variant" "$dir" cgal-toolbox "-toolbox" && : $((success_count++)) || : $((fail_count++))
+    if build_image "$variant" "$dir" cgal-toolbox "-toolbox"; then
+      : $((success_count++))
+    else
+      failed_images+=("${variant}-toolbox")
+    fi
   fi
 }
 
@@ -272,7 +294,7 @@ echo "  Test:       $([ $TEST_IMAGES -eq 1 ] && echo 'Yes' || echo 'No')"
 echo ""
 
 success_count=0
-fail_count=0
+failed_images=()
 
 if [ $BUILD_ALL -eq 1 ]; then
   echo -e "${YELLOW}Finding all Dockerfile variants...${NC}"
@@ -312,10 +334,13 @@ echo -e "${BLUE}║   Build Summary                                            �
 echo -e "${BLUE}╚════════════════════════════════════════════════════════════╝${NC}"
 echo ""
 echo -e "${GREEN}✓ Successful images:${NC} $success_count"
-echo -e "${RED}✗ Failed images:${NC} $fail_count"
+echo -e "${RED}✗ Failed images:${NC} ${#failed_images[@]}"
+for failed_image in "${failed_images[@]}"; do
+  echo -e "${RED}  - ${failed_image}${NC}"
+done
 echo ""
 
-if [ $fail_count -eq 0 ]; then
+if [ ${#failed_images[@]} -eq 0 ]; then
   echo -e "${GREEN}All requested image operations completed successfully!${NC}"
   echo ""
   echo "Next steps:"

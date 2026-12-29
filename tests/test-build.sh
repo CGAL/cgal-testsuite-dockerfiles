@@ -13,6 +13,11 @@ printf '%s' "$1" >> "$DOCKER_LOG"
 shift
 printf '\t%s' "$@" >> "$DOCKER_LOG"
 printf '\n' >> "$DOCKER_LOG"
+echo "docker output"
+if [ -n "${DOCKER_FAIL:-}" ] && [[ " $* " == *"$DOCKER_FAIL"* ]]; then
+  echo "docker error" >&2
+  exit 1
+fi
 EOF
 chmod +x "$tmp/bin/docker"
 export PATH="$tmp/bin:$PATH" DOCKER_LOG="$tmp/docker.log" CGAL_SOURCE_DIR="$tmp/cgal"
@@ -72,5 +77,19 @@ for file in */Dockerfile; do
 done
 [ "$(grep -c '^build' "$DOCKER_LOG")" -eq $((count * 2)) ]
 [ "$(grep -c '^run' "$DOCKER_LOG")" -eq "$count" ]
+
+# Failures must be visible on GitHub Actions while the groups are collapsed
+status=0
+GITHUB_ACTIONS=true DOCKER_FAIL='testsuite:ubuntu-toolbox ' \
+  ./build.sh Ubuntu Ubuntu-CXX11 > "$tmp/output" 2>&1 || status=$?
+[ "$status" -eq 1 ]
+[ "$(grep -c '^::group::' "$tmp/output")" -eq 4 ]
+[ "$(grep -c '^::endgroup::' "$tmp/output")" -eq 4 ]
+awk '/^::group::/ { g=1 } !g { print } /^::endgroup::/ { g=0 }' "$tmp/output" > "$tmp/collapsed"
+if grep -q '^docker ' "$tmp/collapsed"; then exit 1; fi
+[ "$(grep -c 'Failed to build: ' "$tmp/collapsed")" -eq 1 ]
+grep -Fq 'Failed to build: localhost/cgal/testsuite:ubuntu-toolbox' "$tmp/collapsed"
+[ "$(grep -c 'Built: ' "$tmp/collapsed")" -eq 3 ]
+grep -Fq '  - ubuntu-toolbox' "$tmp/collapsed"
 
 echo "build.sh tests passed"
