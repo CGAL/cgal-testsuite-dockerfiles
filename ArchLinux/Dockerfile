@@ -28,18 +28,6 @@ RUN pacman-key --init && pacman --noconfirm -Syu archlinux-keyring && \
 
 FROM cgal-deps AS aur-build
 
-# OR-Tools
-RUN git clone --depth 1 -b v9.15 https://github.com/google/or-tools.git /or-tools \
- && cmake -S /or-tools -B /or-tools/build -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_INSTALL_PREFIX=/usr/local/or-tools \
-          -DBUILD_DEPS=OFF -DBUILD_absl=ON -DBUILD_re2=ON -DBUILD_Protobuf=ON \
-          -DUSE_COINOR=ON -DUSE_HIGHS=OFF -DUSE_SCIP=ON \
-          -DBUILD_FLATZINC=OFF -DBUILD_SAMPLES=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
- && cmake --build /or-tools/build --parallel "$(nproc)" \
- && cmake --install /or-tools/build \
- && rm -rf /or-tools
-ENV ortools_ROOT=/usr/local/or-tools
-
 # create a group for building AUR (user contributed) packages from sources
 # (not allowed as root for security reasons)
 RUN groupadd -r makepkg && \
@@ -85,6 +73,18 @@ RUN git clone --depth 1 https://github.com/Kitware/CMake.git \
     && make install \
     && cd ../.. \
     && rm -rf ./CMake
+
+# OR-Tools
+RUN git clone --depth 1 -b v9.15 https://github.com/google/or-tools.git /or-tools \
+ && cmake -S /or-tools -B /or-tools/build -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=/usr/local/or-tools \
+          -DBUILD_DEPS=OFF -DBUILD_absl=ON -DBUILD_re2=ON -DBUILD_Protobuf=ON \
+          -DUSE_COINOR=ON -DUSE_HIGHS=OFF -DUSE_SCIP=ON \
+          -DBUILD_FLATZINC=OFF -DBUILD_SAMPLES=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
+ && cmake --build /or-tools/build --parallel "$(nproc)" \
+ && cmake --install /or-tools/build \
+ && rm -rf /or-tools
+ENV ortools_ROOT=/usr/local/or-tools
 
 RUN pacman -Syu --noconfirm --needed unzip wget && pacman -Scc --noconfirm
 
