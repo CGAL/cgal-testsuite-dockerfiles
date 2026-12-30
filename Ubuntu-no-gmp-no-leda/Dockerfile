@@ -9,7 +9,7 @@ ENV CGAL_SUMMARY_NAME="Ubuntu-latest-no-gmp-no-leda"
 ENV INIT_FILE=/init.cmake
 COPY ./init.cmake /init.cmake
 
-# Install Cuda 12.8. and libProtoSphere for Sphere_packing
+# Install Cuda 12.8, for libProtoSphere
 COPY fix-cuda-glibc-noexcept.sh /tmp/
 RUN sed -i 's/\r$//' /tmp/fix-cuda-glibc-noexcept.sh \
  && wget --progress=dot:giga https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-ubuntu2404.pin \
@@ -25,13 +25,22 @@ RUN sed -i 's/\r$//' /tmp/fix-cuda-glibc-noexcept.sh \
  && printf '#include <cmath>\n#include <math.h>\n__global__ void k(double* p, float* q) { p[0] = sinpi(p[0]) + cospi(p[0]) + rsqrt(p[0]); q[0] = sinpif(q[0]) + cospif(q[0]) + rsqrtf(q[0]); }\n' > /tmp/t.cu \
  && /usr/local/cuda/bin/nvcc -ccbin g++-14 -c /tmp/t.cu -o /tmp/t.o \
  && rm -f /tmp/t.cu /tmp/t.o /tmp/fix-cuda-glibc-noexcept.sh \
- && git clone https://github.com/NVIDIA/cuda-samples.git /home/cuda-samples \
- && git clone -b test_cgal https://gitlab.informatik.uni-bremen.de/cgvr_public/protosphereextended.git /home/protosphereextended \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Install libProtoSphere for Sphere_packing. This is a separate layer, so that
+# the Cuda installation stays cached if this step fails. The GitLab server is
+# sometimes unavailable for a short time, hence the retries.
+RUN git clone https://github.com/NVIDIA/cuda-samples.git /home/cuda-samples \
+ && attempt=1 \
+ && until git clone -b test_cgal https://gitlab.informatik.uni-bremen.de/cgvr_public/protosphereextended.git /home/protosphereextended; do \
+      [ "$attempt" -lt 5 ] || exit 1; \
+      sleep $((attempt * 15)); \
+      attempt=$((attempt + 1)); \
+    done \
  && cmake -S /home/protosphereextended -B /home/protosphereextended/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-14 -DCUDA_EXAMPLE_INCLUDE_DIR=/home/cuda-samples/Common \
  && cmake --build /home/protosphereextended/build --parallel "$(nproc)" \
  && cmake --install /home/protosphereextended/build \
- && rm -rf /home/protosphereextended /home/cuda-samples \
- && apt-get clean && rm -rf /var/lib/apt/lists/*
+ && rm -rf /home/protosphereextended /home/cuda-samples
 
 FROM cgal-common AS cgal-base
 ARG dockerfile_url
