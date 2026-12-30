@@ -81,12 +81,18 @@ jobs:
         for attempt in 1 2 3; do
           bash -$- ./build.sh ${{ matrix.variants }} && break
           if [ "$attempt" -eq 3 ]; then
-            echo "ERROR: build failed after $attempt attempts"
+            echo "::error title=Build failed::${{ matrix.test_platform }}: some images still fail to build after $attempt attempts"
             exit 1
           fi
           echo "Build attempt $attempt failed; retrying in 60 seconds..."
           sleep 60
         done
+        if [ "$attempt" -gt 1 ]; then
+          # Otherwise, the failures of the first attempts look ignored
+          message="${{ matrix.test_platform }}: all the images were built at attempt $attempt, after failures in the previous attempts"
+          echo "::notice title=Build recovered::$message"
+          printf '⚠️ %s\n\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+        fi
         docker images
 
         # Validate image count

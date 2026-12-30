@@ -353,5 +353,9 @@ if [ ${#failed_images[@]} -eq 0 ]; then
   exit 0
 else
   echo -e "${RED}Some image operations failed. Please check the output above.${NC}"
+  # Shown on the page of the workflow run, even if a later attempt succeeds
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    echo "::warning title=Failed images::${failed_images[*]}"
+  fi
   exit 1
 fi

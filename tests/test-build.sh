@@ -91,5 +91,6 @@ if grep -q '^docker ' "$tmp/collapsed"; then exit 1; fi
 grep -Fq 'Failed to build: localhost/cgal/testsuite:ubuntu-toolbox' "$tmp/collapsed"
 [ "$(grep -c 'Built: ' "$tmp/collapsed")" -eq 3 ]
 grep -Fq '  - ubuntu-toolbox' "$tmp/collapsed"
+grep -Fxq '::warning title=Failed images::ubuntu-toolbox' "$tmp/collapsed"
 
 echo "build.sh tests passed"
