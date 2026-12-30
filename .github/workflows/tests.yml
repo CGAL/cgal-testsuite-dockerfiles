@@ -146,9 +146,17 @@ jobs:
         fi
 
         for image in $images; do
-          echo "Testing $image..."
+          echo "::group::Test log: $image"
+          status=0
+          # A single stream keeps the output of the command inside of the group
           docker run --rm -v "$(pwd)/cgal:/cgal" "$image" bash -c \
-            'cmake -DCMAKE_DISABLE_FIND_PACKAGE_libpointmatcher=ON -DCMAKE_FIND_PACKAGE_PREFER_CONFIG=ON -DWITH_examples=ON -S /cgal -B /build && cmake --build /build -t terrain -v'
+            'cmake -DCMAKE_DISABLE_FIND_PACKAGE_libpointmatcher=ON -DCMAKE_FIND_PACKAGE_PREFER_CONFIG=ON -DWITH_examples=ON -S /cgal -B /build && cmake --build /build -t terrain -v' 2>&1 || status=$?
+          echo "::endgroup::"
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=Test failed::$image"
+            exit "$status"
+          fi
+          echo "✔️ Tested: $image"
         done
 
     - name: Summary
